@@ -1,1 +1,61 @@
 
+name: Build BeatForge DJ APK
+
+on:
+workflow_dispatch:
+push:
+paths:
+- 'BeatForgeDJ-Native-Android-Project.zip'
+- '.github/workflows/build-apk.yml'
+
+permissions:
+contents: read
+
+jobs:
+build:
+name: Build Android APK
+runs-on: ubuntu-latest
+
+steps:
+  - name: Check out repository
+    uses: actions/checkout@v4
+
+  - name: Set up Java
+    uses: actions/setup-java@v4
+    with:
+      distribution: temurin
+      java-version: '17'
+
+  - name: Set up Android SDK
+    uses: android-actions/setup-android@v3
+
+  - name: Extract Android project
+    run: |
+      unzip -q BeatForgeDJ-Native-Android-Project.zip -d project
+      find project -maxdepth 4 -type f | sort | head -200
+
+  - name: Locate Gradle project
+    id: project
+    run: |
+      SETTINGS="$(find project -type f -name settings.gradle -o -name settings.gradle.kts -print -quit)"
+      if [ -z "$SETTINGS" ]; then
+        echo "No Gradle settings file found."
+        exit 1
+      fi
+      PROJECT_DIR="$(dirname "$SETTINGS")"
+      echo "dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
+      test -f "$PROJECT_DIR/gradlew"
+
+  - name: Build debug APK
+    working-directory: ${{ steps.project.outputs.dir }}
+    run: |
+      chmod +x ./gradlew
+      ./gradlew assembleDebug --no-daemon
+
+  - name: Upload APK
+    uses: actions/upload-artifact@v4
+    with:
+      name: BeatForgeDJ-debug-apk
+      path: ${{ steps.project.outputs.dir }}/app/build/outputs/apk/debug/*.apk
+      if-no-files-found: error
+      retention-days: 14
